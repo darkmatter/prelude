@@ -190,11 +190,11 @@ Esc or Ctrl+P again locks.
 While unlocked, other keys are consumed with a hint rather than reaching Bash or
 the pane; Alt+M/X/D/W/Tab and Ctrl+G lock before they act.
 
-| Key (unlocked)  | Action                                                  |
+| Key (unlocked) | Action |
 | --------------- | ------------------------------------------------------- |
-| **\]** / **\[** | Move to the next / previous layout                      |
-| **Tab**         | Switch focus, for desktops that take Alt+Tab themselves |
-| **Esc**         | Lock (Ctrl+P also locks)                                |
+| **\]** / **\[** | Move to the next / previous layout |
+| **Tab** | Switch focus, for desktops that take Alt+Tab themselves |
+| **Esc** | Lock (Ctrl+P also locks) |
 
 **Ctrl+\]** moves to the next layout and **Ctrl+\[** to the previous one without
 unlocking. The cycle is **floating → left → right → top → bottom → full → floating**;
