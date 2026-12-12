@@ -337,6 +337,32 @@ in {
       };
     };
 
+    devShellHint = lib.mkOption {
+      default = {};
+      description = "Cached-devshell notice shown when the MOTD renders during a direnv load rather than interactive `nix develop`.";
+      type = lib.types.submodule {
+        options = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = defaults.motd.devShellHint.enable;
+            description = "Show a cached-devshell notice pointing to `nix develop` during loader-only (`DIRENV_IN_ENVRC`) renders when workspace or prompt mode is enabled.";
+          };
+          style = lib.mkOption {
+            type = lib.types.enum [
+              "replace"
+              "append"
+            ];
+            default = defaults.motd.devShellHint.style;
+            description = ''
+              How the cached-devshell notice is rendered:
+              - `replace`: keep the header and shortcuts, omit commands and status lights, and render the bordered callout as the MOTD body.
+              - `append`: render the full MOTD and append the bordered callout beneath the card.
+            '';
+          };
+        };
+      };
+    };
+
     width = lib.mkOption {
       type = t.widthType;
       default = defaults.motd.width;

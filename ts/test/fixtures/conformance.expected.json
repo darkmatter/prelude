@@ -568,6 +568,10 @@
           "run `dev` first"
         ]
       },
+      "devShellHint": {
+        "enable": true,
+        "style": "replace"
+      },
       "env": [
         {
           "label": "node",
@@ -745,6 +749,10 @@
         "text": "",
         "tips": []
       },
+      "devShellHint": {
+        "enable": true,
+        "style": "replace"
+      },
       "env": [],
       "gettingStarted": {
         "commandsLabel": "commands",
@@ -838,6 +846,10 @@
         "text": "",
         "tips": []
       },
+      "devShellHint": {
+        "enable": true,
+        "style": "replace"
+      },
       "env": [],
       "gettingStarted": {
         "commandsLabel": "commands",
@@ -917,6 +929,10 @@
         "italic": false,
         "text": "You are in the fixture devshell, which contains everything you need to develop.",
         "tips": []
+      },
+      "devShellHint": {
+        "enable": true,
+        "style": "replace"
       },
       "env": [],
       "gettingStarted": {

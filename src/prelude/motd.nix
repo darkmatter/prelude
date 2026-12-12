@@ -70,6 +70,11 @@ config: let
     backgroundRaised = headerBg.raised;
   };
   gettingStarted = d.motd.gettingStarted // (m.gettingStarted or {});
+  devShellHintIn = d.motd.devShellHint // (m.devShellHint or {});
+  devShellHint = {
+    enable = devShellHintIn.enable;
+    style = devShellHintIn.style;
+  };
   # Catalogue domain → flat entries → reduced MOTD rows. The Go renderer only
   # sees { command, description }; richer metadata stays on the Nix side.
   commands = plib.projectMotdRows (config.commandGroupOrder or []) (
@@ -240,7 +245,7 @@ config: let
         background = jsonColor description.background;
       };
       links = m.links;
-      inherit gettingStarted;
+      inherit gettingStarted devShellHint;
       width =
         if m.fullscreen or false
         then 0
@@ -314,6 +319,10 @@ in
   assert lib.assertOneOf "motd header.statusHint.layout" header.statusHintLayout [
     "below"
     "inline"
+  ];
+  assert lib.assertOneOf "motd devShellHint.style" devShellHint.style [
+    "replace"
+    "append"
   ];
   assert lib.assertMsg (
     m.width == "full" || builtins.isInt m.width
