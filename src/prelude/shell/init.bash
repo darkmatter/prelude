@@ -25,12 +25,7 @@ _prelude_init_show_motd() {
   # painting it a second time.
   [ -z "${_PRELUDE_MOTD_HANDOFF-}" ] || return 0
 
-  if [ -n "${DIRENV_IN_ENVRC-}" ] && [ -z "${PRELUDE_WORKSPACE_ACTIVE-}" ] &&
-    { [ -n "${_PRELUDE_WORKSPACE-}" ] || [ "${_PRELUDE_PROMPT_ENABLED-0}" = 1 ]; }; then
-    "$_PRELUDE_MOTD" --devshell-hint >&2 || return 0
-  else
-    "$_PRELUDE_MOTD" >&2 || return 0
-  fi
+  "$_PRELUDE_MOTD" >&2 || return 0
 
   # A loader shell (.envrc under direnv) is not the shell the developer
   # types into, but its render is the one they see. Record it in the
