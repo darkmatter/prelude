@@ -6,7 +6,7 @@ PRELUDE_INIT, the CLI hook printer, and the configured workspace wrapper stay re
 A second stage uses the unmodified packaged workspace and real Menu/Docs. Pyte is
 only an observer of the outer terminal; no workspace protocol/input code is copied.
 
-usage: workspace-hook-pty-test.py BASH ZSH FIXTURES_JSON
+usage: workspace-hook-pty-test.py BASH ZSH FIXTURES_JSON DIRENV
 """
 
 import errno
@@ -23,6 +23,7 @@ import sys
 import tempfile
 import termios
 import time
+import re
 import unicodedata
 from pathlib import Path
 
@@ -351,6 +352,106 @@ def loader_hint(bash: str, fixture: dict, full_shell: bool):
         assert not launches(Path(env["PRELUDE_TEST_LAUNCH_LOG"])), "loader hint launched workspace"
     print("PASS loader MOTD notice: cached-entry explanation, NO_COLOR/dumb fallback, hidden in quiet/workspace mode", flush=True)
 
+ANSI_ESCAPES = re.compile(
+    rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|"
+    rb"\x1b[PX^_][^\x1b]*\x1b\\|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_0-9=>]"
+)
+
+def plain_output(raw: bytes) -> str:
+    return ANSI_ESCAPES.sub(b"", raw).decode("utf-8", "replace")
+
+
+def bump_mtime(path: Path) -> None:
+    stat = path.stat()
+    os.utime(path, (stat.st_atime + 10, stat.st_mtime + 10))
+
+
+def direnv_loader(bash: str, direnv: str, fixtures: list[dict]):
+    alpha, beta = fixtures
+    with tempfile.TemporaryDirectory(prefix="workspace-hook-direnv-loader-") as temp:
+        directory = Path(temp)
+        env = environment(alpha, directory, bash)
+        env.pop("PRELUDE_INIT_QUIET", None)
+        env["PATH"] = str(Path(direnv).parent) + ":" + alpha["commandPath"]
+        log = Path(env["PRELUDE_TEST_LAUNCH_LOG"])
+        projects = {
+            "outer": directory / "outer",
+            "inner": directory / "outer" / "inner",
+            "fresh": directory / "fresh",
+        }
+        (directory / "outer" / "sub").mkdir(parents=True)
+        up = directory / "outer" / "up"
+        up.mkdir(parents=True)
+        (up / ".envrc").write_text("source_up\n")
+        for project in projects.values():
+            project.mkdir(parents=True, exist_ok=True)
+        profiles = {}
+        for name, project in projects.items():
+            fixture = beta if name == "inner" else alpha
+            profile = project / ".profile"
+            profiles[name] = profile
+            profile.write_text(f"export PATH={shlex.quote(fixture['commandPath'])}\n"
+                               f"export PRELUDE_INIT={shlex.quote(fixture['init'])}\n")
+            (project / ".envrc").write_text(
+                "watch_file .profile\n. ./.profile\n. \"$PRELUDE_INIT\"\n")
+        for project in (projects["outer"], projects["inner"], up):
+            subprocess.run([direnv, "allow", str(project)], env=env,
+                           check=True, timeout=10)
+        def step(session, command, loads, greetings, *contains, not_contains=()):
+            mark = session.send(command + "\n")
+            session.prompt(mark)
+            text = plain_output(bytes(session.raw[mark:]))
+            got = (text.count("direnv: loading"), text.count("Cached devshell"))
+            session.require(got == (loads, greetings),
+                            f"{command!r}: loads/greetings={got}, want {(loads, greetings)}; text={text!r}")
+            for expected in contains:
+                session.require(expected in text, f"{command!r} missing {expected!r}; text={text!r}")
+            for unexpected in not_contains:
+                session.require(unexpected not in text, f"{command!r} unexpectedly contains {unexpected!r}; text={text!r}")
+
+        with HookPTY(bash_command(bash, directory, 'eval "$(direnv hook bash)"'),
+                     env, directory) as session:
+            session.prompt()
+
+            step(session, "cd outer", 1, 1, "alpha MOTD sentinel")
+            step(session, "ls >/dev/null", 0, 0)
+            bump_mtime(profiles["outer"])
+            step(session, "", 1, 0)
+            step(session, "motd", 0, 0, "alpha consumer welcome")
+            step(session, "cd sub", 0, 0)
+            bump_mtime(profiles["outer"])
+            step(session, "", 1, 0)
+            step(session, "cd ../inner", 1, 1, "beta MOTD sentinel", not_contains=("alpha MOTD sentinel",))
+            bump_mtime(profiles["inner"])
+            step(session, "", 1, 0)
+            step(session, "cd ..", 1, 1, "alpha MOTD sentinel")
+            step(session, "cd ..", 0, 0, "direnv: unloading")
+            step(session, "cd outer/up", 2, 1, "alpha MOTD sentinel")
+            bump_mtime(profiles["outer"])
+            step(session, "", 2, 0)
+            step(session, "cd ../..", 0, 0, "direnv: unloading")
+            step(session, "cd outer", 1, 1, "alpha MOTD sentinel")
+            before = profiles["outer"].stat().st_mtime
+            profiles["outer"].write_text(f"export PATH={shlex.quote(beta['commandPath'])}\n"
+                                         f"export PRELUDE_INIT={shlex.quote(beta['init'])}\n")
+            os.utime(profiles["outer"], (before + 10, before + 10))
+            step(session, "", 1, 0)
+            step(session, "cd ../fresh", 0, 0, "is blocked")
+            step(session, "direnv allow", 1, 1, "alpha MOTD sentinel")
+            session.require(not launches(log), "direnv loader launched a workspace")
+            session.finish()
+        inherited = dict(env, PRELUDE_INIT=beta["init"], PRELUDE_MOTD_SHOWN=beta["init"],
+                         PRELUDE_MOTD_GREETED=f"1:{projects['outer']}")
+        with HookPTY(bash_command(bash, directory, 'eval "$(direnv hook bash)"'),
+                     inherited, directory) as session:
+            session.prompt()
+            step(session, "cd outer", 1, 1, "beta MOTD sentinel")
+            bump_mtime(profiles["outer"])
+            step(session, "", 1, 0)
+            session.require(not launches(log), "direnv loader launched a workspace")
+            session.finish()
+    print("PASS direnv loader: entry greeting, watched reload suppression, nested projects, manual MOTD, rebuild, source_up, inherited marker, blocked and allowed entry", flush=True)
+
 
 def guards(bash: str, zsh: str, fixture: dict):
     with tempfile.TemporaryDirectory(prefix=f"workspace-hook-guards-{fixture['name']}-") as temp:
@@ -542,15 +643,15 @@ def real_workspace(bash: str, fixture: dict):
 
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: workspace-hook-pty-test.py BASH ZSH FIXTURES_JSON")
-    bash, zsh, manifest = sys.argv[1:]
+    if len(sys.argv) != 5:
+        raise SystemExit("usage: workspace-hook-pty-test.py BASH ZSH FIXTURES_JSON DIRENV")
+    bash, zsh, manifest, direnv = sys.argv[1:]
     fixtures = json.loads(Path(manifest).read_text())
     def expired(*_):
-        raise AssertionError("workspace-hook suite exceeded 120s")
+        raise AssertionError("workspace-hook suite exceeded 180s")
 
     signal.signal(signal.SIGALRM, expired)
-    signal.alarm(120)
+    signal.alarm(180)
     a, b = fixtures["sentinel"]
     for fixture, other in ((a, b), (b, a)):
         for shape in ("string", "array"):
@@ -563,6 +664,7 @@ def main():
     disabled_hook(bash, fixtures["disabled"])
     manual_flags(bash, fixtures["sentinel"])
     real_workspace(bash, fixtures["real"])
+    direnv_loader(bash, direnv, fixtures["sentinel"])
     signal.alarm(0)
 
 

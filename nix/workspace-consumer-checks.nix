@@ -433,7 +433,8 @@ in {
     ${lib.getExe hookPython} ${./workspace-hook-pty-test.py} \
       ${lib.getExe pkgs.bashInteractive} \
       ${lib.getExe pkgs.zsh} \
-      ${hookManifest}
+      ${hookManifest} \
+      ${lib.getExe pkgs.direnv}
     touch "$out"
   '';
 
