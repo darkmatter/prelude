@@ -40,6 +40,10 @@ func Run() {
 	if os.Getenv("PRELUDE_MOTD_PURE") == "1" {
 		*pure = true
 	}
+	// nix-direnv touches its profile on every load in the project; the shell was greeted on entry.
+	if !*preflightOnly && direnvReload(os.Getenv, ".") {
+		return
+	}
 
 	cfg, err := loadConfig(*configPath)
 	if err != nil {
