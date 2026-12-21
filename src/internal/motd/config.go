@@ -27,17 +27,28 @@ type Config struct {
 	// Padding: horizontal inset applies to the gradient divider, tagline, middle
 	// content, and footer shortcuts. Title and status rows stay edge-to-edge. Top
 	// and bottom pad the whole card, outside the title and shortcut rows.
-	Padding        Spacing        `json:"padding"`
-	Header         Header         `json:"header"`
-	Description    StyledText     `json:"description"`
-	Links          []Link         `json:"links"`
-	Env            []EnvItem      `json:"env"`
-	Commands       []Command      `json:"commands"`
-	Recipes        []Recipe       `json:"recipes"`
-	GettingStarted GettingStarted `json:"gettingStarted"`
-	Shortcuts      []Shortcut     `json:"shortcuts"`
-	Width          int            `json:"width"`    // 0 tracks the terminal width
-	MaxWidth       int            `json:"maxWidth"` // 0 is unbounded
+	Padding        Spacing            `json:"padding"`
+	Header         Header             `json:"header"`
+	Description    StyledText         `json:"description"`
+	Links          []Link             `json:"links"`
+	Env            []EnvItem          `json:"env"`
+	Commands       []Command          `json:"commands"`
+	Recipes        []Recipe           `json:"recipes"`
+	GettingStarted GettingStarted     `json:"gettingStarted"`
+	DevShellHint   DevShellHintConfig `json:"devShellHint"`
+	Shortcuts      []Shortcut         `json:"shortcuts"`
+	Width          int                `json:"width"`    // 0 tracks the terminal width
+	MaxWidth       int                `json:"maxWidth"` // 0 is unbounded
+}
+
+// DevShellHintConfig configures the cached-devshell notice shown during
+// non-interactive loader (direnv) activation.
+type DevShellHintConfig struct {
+	Enable bool `json:"enable"`
+	// Style controls placement: "replace" (default) replaces the body and
+	// footer with the notice; "append" keeps the full MOTD and appends the
+	// notice beneath the card.
+	Style string `json:"style"`
 }
 
 type Spacing struct {

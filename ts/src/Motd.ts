@@ -14,6 +14,7 @@ import { defaultDispatcher } from "./internal/process.ts";
 
 export type Align = "left" | "center" | "right";
 export type TitleStyle = "plain" | "spine" | "bracketed" | "label" | "inline" | "inverted";
+export type DevShellHintStyle = "replace" | "append";
 /** false/null: transparent; true: the theme's bg; a color; or a shade/blend relative to the terminal. */
 export type Background = boolean | null | Palette.Color | { relative: number } | { blend: number };
 export type HeaderBackground = boolean | null | Palette.Color | { relative: number };
@@ -98,7 +99,12 @@ export interface Options extends Palette.Options {
   align?: Align;
   verticalAlign?: "top" | "center" | "bottom";
   header?: {
-    tagline?: { text?: string; subtitle?: string | null; layout?: "stack" | "inline"; align?: "left" | "center" };
+    tagline?: {
+      text?: string;
+      subtitle?: string | null;
+      layout?: "stack" | "inline";
+      align?: "left" | "center";
+    };
     background?: HeaderBackground;
     statusHint?: { layout?: "below" | "inline"; links?: readonly Link[] };
     status?: Readonly<Record<string, StatusItem>>;
@@ -107,7 +113,13 @@ export interface Options extends Palette.Options {
   links?: readonly Link[];
   env?: readonly EnvItem[];
   recipes?: Readonly<Record<string, Recipe>>;
-  gettingStarted?: { heading?: string; commandsLabel?: string; examplesLabel?: string; commandNote?: string };
+  gettingStarted?: {
+    heading?: string;
+    commandsLabel?: string;
+    examplesLabel?: string;
+    commandNote?: string;
+  };
+  devShellHint?: { enable?: boolean; style?: DevShellHintStyle };
   shortcuts?: readonly { command: string; alias?: string }[];
   width?: number | "full";
   maxWidth?: number | null;
@@ -117,7 +129,13 @@ export interface Options extends Palette.Options {
   dispatcher?: string;
 }
 
-type ResolvedSpacing = { top: number; bottom: number; left: number; right: number; minHeight: number };
+type ResolvedSpacing = {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  minHeight: number;
+};
 type HeaderStatus = {
   label: string;
   status: string;
@@ -173,7 +191,13 @@ export interface Config {
   env: { label: string; value: string; probe: string }[];
   commands: { command: string; description: string }[];
   recipes: { title: string; steps: { command: string; comment: string }[] }[];
-  gettingStarted: { heading: string; commandsLabel: string; examplesLabel: string; commandNote?: string };
+  gettingStarted: {
+    heading: string;
+    commandsLabel: string;
+    examplesLabel: string;
+    commandNote?: string;
+  };
+  devShellHint: { enable: boolean; style: DevShellHintStyle };
   shortcuts: { command: string; alias: string }[];
   width: number;
   maxWidth: number;
@@ -193,14 +217,18 @@ function merge<T extends object>(base: T, over: object | undefined): T {
 }
 
 function oneOf<T extends string>(what: string, value: T, allowed: readonly T[]): T {
-  if (!allowed.includes(value)) throw new Error(`prelude: motd ${what} must be one of ${allowed.join(", ")}, got "${value}"`);
+  if (!allowed.includes(value))
+    throw new Error(`prelude: motd ${what} must be one of ${allowed.join(", ")}, got "${value}"`);
   return value;
 }
 
-const jsonColor = (value: Palette.Color | null | undefined): string => (value == null ? "" : String(value));
+const jsonColor = (value: Palette.Color | null | undefined): string =>
+  value == null ? "" : String(value);
 
 /** Mirrors `sortOrderedAttrs`: by `order` (default 1000), then key. */
-function sortOrdered<T extends { order?: number }>(attrs: Readonly<Record<string, T>>): [string, T][] {
+function sortOrdered<T extends { order?: number }>(
+  attrs: Readonly<Record<string, T>>,
+): [string, T][] {
   return Object.entries(attrs).sort(
     ([aKey, a], [bKey, b]) => (a.order ?? 1000) - (b.order ?? 1000) || compare(aKey, bKey),
   );
@@ -218,10 +246,13 @@ function resolveSpacing(spacing: Spacing): ResolvedSpacing {
 }
 
 function splitBackground(value: Background | undefined, palette: Palette.Palette) {
-  if (value == null || value === false) return { color: null, relative: 0, blend: 0, blendSet: false };
+  if (value == null || value === false)
+    return { color: null, relative: 0, blend: 0, blendSet: false };
   if (value === true) return { color: palette.bg, relative: 0, blend: 0, blendSet: false };
-  if (typeof value === "object" && "relative" in value) return { color: null, relative: value.relative, blend: 0, blendSet: false };
-  if (typeof value === "object") return { color: null, relative: 0, blend: value.blend, blendSet: true };
+  if (typeof value === "object" && "relative" in value)
+    return { color: null, relative: value.relative, blend: 0, blendSet: false };
+  if (typeof value === "object")
+    return { color: null, relative: 0, blend: value.blend, blendSet: true };
   return { color: value, relative: 0, blend: 0, blendSet: false };
 }
 
@@ -236,7 +267,8 @@ function splitHeaderBackground(value: HeaderBackground | undefined) {
 function lineToStep(line: string): { command: string; comment: string } | null {
   const trimmed = line.replace(/ $/, "").replace(/^ /, "");
   if (trimmed === "") return null;
-  if (trimmed.startsWith("#")) return { command: "", comment: trimmed.slice(trimmed.startsWith("# ") ? 2 : 1) };
+  if (trimmed.startsWith("#"))
+    return { command: "", comment: trimmed.slice(trimmed.startsWith("# ") ? 2 : 1) };
   return { command: trimmed, comment: "" };
 }
 
@@ -255,7 +287,10 @@ function buildConfig(options: Options): Config {
 
   const project = options.project ?? basename(process.cwd());
   const description = merge(
-    merge({ text: "", foreground: null, background: null, bold: false, italic: false, faint: false }, d.description),
+    merge(
+      { text: "", foreground: null, background: null, bold: false, italic: false, faint: false },
+      d.description,
+    ),
     options.description,
   ) as StyledText;
   // `mkMotd` fills this when no text is set; an explicit `""` still hides it.
@@ -283,7 +318,9 @@ function buildConfig(options: Options): Config {
     const value = "value" in item ? item.value : undefined;
     const probe = "probe" in item ? item.probe : undefined;
     if ((value == null) === (probe == null)) {
-      throw new Error(`prelude: motd env item "${item.label}" must set exactly one of \`value\` or \`probe\``);
+      throw new Error(
+        `prelude: motd env item "${item.label}" must set exactly one of \`value\` or \`probe\``,
+      );
     }
     return {
       label: item.label,
@@ -300,10 +337,13 @@ function buildConfig(options: Options): Config {
         : (recipe.lines ?? []).map(lineToStep).filter((step) => step !== null),
   }));
 
+  const devShellHint = merge(d.devShellHint, options.devShellHint);
   const width = options.width ?? d.width;
-  if (width !== "full" && !Number.isInteger(width)) throw new Error('prelude: motd width must be an integer or "full"');
+  if (width !== "full" && !Number.isInteger(width))
+    throw new Error('prelude: motd width must be an integer or "full"');
   const maxWidth = options.maxWidth === undefined ? d.maxWidth : options.maxWidth;
-  if (maxWidth !== null && !Number.isInteger(maxWidth)) throw new Error("prelude: motd maxWidth must be an integer or null");
+  if (maxWidth !== null && !Number.isInteger(maxWidth))
+    throw new Error("prelude: motd maxWidth must be an integer or null");
 
   return {
     project,
@@ -319,10 +359,21 @@ function buildConfig(options: Options): Config {
     clearScreen: options.clearScreen ?? d.clearScreen,
     margin: resolveSpacing(merge(d.margin, options.margin)),
     align: oneOf("align", options.align ?? d.align, ["left", "center", "right"]),
-    verticalAlign: oneOf("verticalAlign", options.verticalAlign ?? d.verticalAlign, ["top", "center", "bottom"]),
+    verticalAlign: oneOf("verticalAlign", options.verticalAlign ?? d.verticalAlign, [
+      "top",
+      "center",
+      "bottom",
+    ]),
     padding: resolveSpacing(merge(d.padding, options.padding)),
     header: {
-      titleStyle: oneOf("title.style", title.style, ["plain", "spine", "bracketed", "label", "inline", "inverted"]),
+      titleStyle: oneOf("title.style", title.style, [
+        "plain",
+        "spine",
+        "bracketed",
+        "label",
+        "inline",
+        "inverted",
+      ]),
       tagline: tagline.text,
       subtitle: (tagline as { subtitle?: string | null }).subtitle ?? null,
       taglineLayout: oneOf("header.tagline.layout", tagline.layout, ["stack", "inline"]),
@@ -356,7 +407,14 @@ function buildConfig(options: Options): Config {
     })),
     recipes,
     gettingStarted: merge(d.gettingStarted, options.gettingStarted),
-    shortcuts: (options.shortcuts ?? []).map((shortcut) => ({ command: shortcut.command, alias: shortcut.alias ?? "" })),
+    devShellHint: {
+      enable: devShellHint.enable,
+      style: oneOf("devShellHint.style", devShellHint.style, ["replace", "append"]),
+    },
+    shortcuts: (options.shortcuts ?? []).map((shortcut) => ({
+      command: shortcut.command,
+      alias: shortcut.alias ?? "",
+    })),
     width: width === "full" ? 0 : width,
     maxWidth: maxWidth ?? 0,
   };
@@ -374,7 +432,9 @@ async function hostedResults(options: Options) {
     typeof item.check === "function" ? [{ id: statusCheckId(key), check: item.check }] : [],
   );
   const probes = (options.env ?? []).flatMap((item, index) =>
-    "probe" in item && typeof item.probe === "function" ? [{ id: envProbeId(index), probe: item.probe }] : [],
+    "probe" in item && typeof item.probe === "function"
+      ? [{ id: envProbeId(index), probe: item.probe }]
+      : [],
   );
   const [status, env] = await Promise.all([
     Promise.all(
@@ -382,7 +442,11 @@ async function hostedResults(options: Options) {
         try {
           return { check: id, ...outcome(await check()) };
         } catch (error) {
-          return { check: id, ok: false, output: error instanceof Error ? error.message : String(error) };
+          return {
+            check: id,
+            ok: false,
+            output: error instanceof Error ? error.message : String(error),
+          };
         }
       }),
     ),

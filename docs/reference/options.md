@@ -1332,6 +1332,72 @@ list of string
 
 
 
+## prelude\.motd\.devShellHint
+
+
+
+Cached-devshell notice shown when the MOTD renders during a direnv load rather than interactive ` nix develop `\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## prelude\.motd\.devShellHint\.enable
+
+
+
+Show a cached-devshell notice pointing to ` nix develop ` during loader-only (` DIRENV_IN_ENVRC `) renders when workspace or prompt mode is enabled\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+true
+```
+
+
+
+## prelude\.motd\.devShellHint\.style
+
+
+
+How the cached-devshell notice is rendered:
+
+ - ` replace `: keep the header and shortcuts, omit commands and status lights, and render the bordered callout as the MOTD body\.
+ - ` append `: render the full MOTD and append the bordered callout beneath the card\.
+
+
+
+*Type:*
+one of “replace”, “append”
+
+
+
+*Default:*
+
+```nix
+"replace"
+```
+
+
+
 ## prelude\.motd\.env
 
 
@@ -2339,8 +2405,6 @@ null or (unsigned integer, meaning >=0)
 
 ## prelude\.motd\.padding
 
-
-
 Inner padding between content and the block edge\. The gradient divider, tagline, middle sections, and shortcuts are inset; title and status rows stay edge-to-edge\. Sides supersede the x/y axes\.
 
 
@@ -2401,6 +2465,8 @@ null
 
 
 ## prelude\.motd\.padding\.minHeight
+
+
 
 Apply the vertical sides (top/bottom) only when the terminal is
 at least this many rows tall; 0 always applies\. Horizontal sides

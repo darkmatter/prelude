@@ -322,9 +322,7 @@ def loader_hint(bash: str, fixture: dict, full_shell: bool):
         env = environment(fixture, directory, bash)
         env["PRELUDE_INIT"] = fixture["init"]
         env.pop("PRELUDE_INIT_QUIET")
-        hint = b"You're using the cached devshell"
-        notice = ("You're using the cached devshell, which fails to reproduce some features. "
-                  "Run nix develop for the full devshell.")
+        hint = b"Cached devshell"
         cases = [
             ({}, 0),
             ({"DIRENV_IN_ENVRC": "1"}, int(full_shell)),
@@ -341,7 +339,10 @@ def loader_hint(bash: str, fixture: dict, full_shell: bool):
             assert result.returncode == 0, (context, result.stderr)
             assert result.stderr.count(hint) == count, (context, result.stderr)
             if count:
-                assert " ".join(result.stderr.decode().split()).endswith(notice), (context, result.stderr)
+                text = " ".join(result.stderr.decode().split())
+                assert "some features aren't active yet" in text, (context, result.stderr)
+                assert "Run nix develop for the full devshell." in text, (context, result.stderr)
+                assert "╭" in text and "╰" in text, (context, result.stderr)
             assert not result.stdout, (context, result.stdout)
             if not context or context.get("PRELUDE_INIT_QUIET"):
                 assert not result.stderr, (context, result.stderr)
