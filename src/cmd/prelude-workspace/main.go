@@ -40,7 +40,7 @@ func main() {
 		fmt.Fprintln(flag.CommandLine.Output(), "File/argument completion also stays in Readline; a later Enter runs the completed command in the main shell. Key hints match the command menu: bold accent keycaps, muted labels, and right-aligned status; only keycaps, the unlocked badge, and the viewer pill have a background.")
 		fmt.Fprintln(flag.CommandLine.Output(), "Generated Starship retains its original right-side styling: Alt + [m] motd [x] menu [d] docs. The footer shows ^P layout while a window is open and an always-on ⌥ + pill for Alt+w and Alt+Tab.")
 		fmt.Fprintln(flag.CommandLine.Output(), "Menu panes use x --embedded: transparent outer canvas, with themed menu panel backgrounds and highlights retained.")
-		fmt.Fprintln(flag.CommandLine.Output(), "The mouse is captured only while a visible child requests tracking; otherwise the outer terminal owns it for native drag-select. Alternate-scroll is disabled for the session so the wheel cannot become Bash history keys, and restored on exit.")
+		fmt.Fprintln(flag.CommandLine.Output(), "The wheel scrolls output under the pointer without recalling Bash history. Type or paste to return to live output. While the mouse is captured, use your terminal's selection override (usually Shift+drag) to copy text.")
 		fmt.Fprintln(flag.CommandLine.Output(), "Children keep your TERM when its terminfo entry resolves here; otherwise they get TERM=xterm-256color, which the inner renderer implements.")
 	}
 	flag.Parse()

@@ -33,7 +33,10 @@ type terminalFrame struct {
 	CursorBlink   bool
 	Title         string
 	AltScreen     bool
-	MouseMode     int // child's DEC mouse mode: 0, 1000, 1002, or 1003
+	AltScroll     bool // alternate screen with DEC mode 1007 enabled
+	Scrollback    int  // retained rows above the live screen
+	RowsBack      int  // distance from the live screen to the viewport
+	MouseMode     int  // child's DEC mouse mode: 0, 1000, 1002, or 1003
 }
 
 // The host event loop exclusively owns this adapter; snapshots and returned bytes
@@ -146,6 +149,25 @@ func (t *terminal) Resize(cols, rows int) error {
 	return terminalResult("resize", C.bridge_resize(t.native, C.uint16_t(cols), C.uint16_t(rows)))
 }
 
+// ScrollTo moves Ghostty's own viewport. At zero, resume following output
+// rather than pinning the viewport to the row that is currently last.
+func (t *terminal) ScrollTo(frame *terminalFrame, rowsBack int) error {
+	rowsBack = min(max(0, rowsBack), frame.Scrollback)
+	if rowsBack == frame.RowsBack {
+		return nil
+	}
+	if err := t.open(); err != nil {
+		return err
+	}
+	C.bridge_scroll(t.native, C.size_t(frame.Scrollback-rowsBack), C.bool(rowsBack == 0))
+	next, err := t.Snapshot()
+	if err != nil {
+		return err
+	}
+	*frame = next
+	return nil
+}
+
 // An unset color inherits the outer terminal's defaults; it is not black.
 // Keeping nil distinct from explicit RGB avoids repainting the shell as chrome.
 func terminalColor(value C.bridge_color) color.Color {
@@ -171,6 +193,7 @@ func (t *terminal) Snapshot() (terminalFrame, error) {
 		CursorX: int(native.cursor_x), CursorY: int(native.cursor_y),
 		CursorVisible: bool(native.cursor_visible), CursorStyle: int(native.cursor_style),
 		CursorBlink: bool(native.cursor_blink), AltScreen: bool(native.alt_screen),
+		AltScroll: bool(native.alt_scroll), Scrollback: int(native.scrollback), RowsBack: int(native.rows_back),
 		MouseMode: int(native.mouse_mode),
 		Title:     string(unsafe.Slice((*byte)(unsafe.Pointer(native.title.ptr)), int(native.title.len))),
 	}

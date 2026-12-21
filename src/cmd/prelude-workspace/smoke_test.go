@@ -836,7 +836,7 @@ func (s *smokeOuterPTY) close() {
 }
 
 func TestGhosttyBinarySmoke(t *testing.T) {
-	// Build once, lazily when this smoke is selected; both scenarios share it.
+	// Build once, lazily when this smoke is selected; all scenarios share it.
 	binary := filepath.Join(t.TempDir(), "prelude-workspace")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -844,6 +844,11 @@ func TestGhosttyBinarySmoke(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build prelude-workspace binary: %v (context: %v)\n%s", err, ctx.Err(), output)
 	}
+
+	t.Run("WheelScrollback", func(t *testing.T) {
+		isolatedMotd(t)
+		testWheelScrollback(t, startSmokeOuterPTY(t, binary, fixedPromptFlag))
+	})
 
 	t.Run("ReadlineAndRetainedFloatingPane", func(t *testing.T) {
 		leaderSmokeTools(t)

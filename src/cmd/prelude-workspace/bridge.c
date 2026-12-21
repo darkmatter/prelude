@@ -255,6 +255,13 @@ GhosttyResult bridge_resize(bridge_terminal *t, uint16_t cols, uint16_t rows) {
     return GHOSTTY_SUCCESS;
 }
 
+void bridge_scroll(bridge_terminal *t, size_t row, bool bottom) {
+    ghostty_terminal_scroll_viewport(t->terminal, (GhosttyTerminalScrollViewport){
+        .tag = bottom ? GHOSTTY_SCROLL_VIEWPORT_BOTTOM : GHOSTTY_SCROLL_VIEWPORT_ROW,
+        .value.row = row,
+    });
+}
+
 static bridge_color resolve_color(GhosttyStyleColor color, const GhosttyColorRgb *palette) {
     switch (color.tag) {
     case GHOSTTY_STYLE_COLOR_RGB:
@@ -301,6 +308,14 @@ GhosttyResult bridge_snapshot(bridge_terminal *t, bridge_frame *out) {
     TRY(ghostty_render_state_get(t->render, GHOSTTY_RENDER_STATE_DATA_CURSOR_BLINKING, &out->cursor_blink));
     TRY(ghostty_render_state_get(t->render, GHOSTTY_RENDER_STATE_DATA_CURSOR_VISUAL_STYLE, &cursor_style));
     out->alt_screen = screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
+    if (out->alt_screen) {
+        TRY(mode_get(t, GHOSTTY_MODE_ALT_SCROLL, &out->alt_scroll));
+    } else {
+        GhosttyTerminalScrollbar bar;
+        TRY(ghostty_terminal_get(t->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar));
+        out->scrollback = bar.total - bar.len;
+        out->rows_back = out->scrollback - bar.offset;
+    }
     out->cursor_style = cursor_style == GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_BAR ? 1 :
                         cursor_style == GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_UNDERLINE ? 2 : 0;
     GhosttyColorRgb palette[256];

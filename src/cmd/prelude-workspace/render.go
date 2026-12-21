@@ -74,6 +74,19 @@ func (h *host) drawPane(buffer *uv.ScreenBuffer, layout workspaceLayout) {
 	}
 }
 
+// Terminals report wheel events only with mouse tracking enabled. Leave
+// native drag selection alone when there's nothing to scroll or forward.
+func (f terminalFrame) outerMouseMode() tea.MouseMode {
+	switch {
+	case f.MouseMode == 1003:
+		return tea.MouseModeAllMotion
+	case f.MouseMode != 0 || f.Scrollback > 0 || f.AltScroll:
+		return tea.MouseModeCellMotion
+	default:
+		return tea.MouseModeNone
+	}
+}
+
 // View paints a disposable frame; it never edits either native snapshot. Hiding
 // the pane therefore reveals the current shell, not an old saved underlay.
 func (h *host) View() tea.View {
@@ -91,25 +104,12 @@ func (h *host) View() tea.View {
 	view := tea.NewView(buffer.Render())
 	view.AltScreen, view.ReportFocus = true, true
 	view.WindowTitle = displayText(h.frame.Title)
-	// Mirror the strongest mouse mode a visible child requested. With no
-	// tracking child the outer terminal owns the mouse (native drag-select);
-	// Init disabled its alternate-scroll so the wheel cannot become Up/Down
-	// history keys meanwhile. 1000 and 1002 both map to cell motion: the
-	// Ghostty encoder drops events the child's own mode did not ask for.
-	// A shell fully covered by the pane (full layout) can never receive a mouse
-	// event, so its tracking must not take the mouse from native selection.
-	mouseMode := 0
+	// Only the visible surfaces can receive events, regardless of key focus.
 	if !layout.Shell.Empty() && !layout.Shell.In(layout.Panel) {
-		mouseMode = max(mouseMode, h.frame.MouseMode)
+		view.MouseMode = h.frame.outerMouseMode()
 	}
 	if !layout.Body.Empty() && h.currentPane(h.pane) {
-		mouseMode = max(mouseMode, h.pane.frame.MouseMode)
-	}
-	switch {
-	case mouseMode >= 1003:
-		view.MouseMode = tea.MouseModeAllMotion
-	case mouseMode != 0:
-		view.MouseMode = tea.MouseModeCellMotion
+		view.MouseMode = max(view.MouseMode, h.pane.frame.outerMouseMode())
 	}
 	frame, cursorArea := h.frame, layout.Shell
 	paneFocused := h.paneFocused()
@@ -121,7 +121,7 @@ func (h *host) View() tea.View {
 	}
 	x, y := frame.CursorX+cursorArea.Min.X, frame.CursorY+cursorArea.Min.Y
 	point := image.Pt(x, y)
-	if h.terminalFocused && frame.CursorVisible && point.In(cursorArea) &&
+	if h.terminalFocused && frame.RowsBack == 0 && frame.CursorVisible && point.In(cursorArea) &&
 		(paneFocused || !point.In(layout.Panel)) {
 		view.Cursor = tea.NewCursor(x, y)
 		switch frame.CursorStyle {

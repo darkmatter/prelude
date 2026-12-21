@@ -49,7 +49,8 @@ typedef struct {
 
 typedef struct {
     uint16_t cols, rows, cursor_x, cursor_y;
-    bool cursor_visible, cursor_blink, alt_screen;
+    bool cursor_visible, cursor_blink, alt_screen, alt_scroll;
+    uint64_t scrollback, rows_back;
     int mouse_mode; /* child's DEC mouse mode: 0, 1000, 1002, or 1003 */
     int cursor_style;
     GhosttyString title;
@@ -63,6 +64,7 @@ void bridge_free(bridge_terminal *terminal);
 GhosttyResult bridge_write(bridge_terminal *terminal, const char *data, size_t len,
                            bridge_bytes *out, bridge_clipboards *clips);
 GhosttyResult bridge_resize(bridge_terminal *terminal, uint16_t cols, uint16_t rows);
+void bridge_scroll(bridge_terminal *terminal, size_t row, bool bottom);
 GhosttyResult bridge_snapshot(bridge_terminal *terminal, bridge_frame *out);
 GhosttyResult bridge_key(bridge_terminal *terminal, GhosttyKey key, GhosttyMods mods,
                          uint32_t codepoint, const char *text, size_t len,

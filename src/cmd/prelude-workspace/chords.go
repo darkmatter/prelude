@@ -295,6 +295,9 @@ func (h *host) keyInput(message tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	h.notice = ""
+	if cmd := h.followInput(); cmd != nil {
+		return cmd
+	}
 	// x-tab prototype: a plain Tab for Bash may open/seed the menu instead
 	// (xtab_host.go); quoted Tab and leader Tab already returned above.
 	// While a Tab decision (or a fresh menu's ready ack) is outstanding,
@@ -334,6 +337,18 @@ func (h *host) toggleFocus() tea.Cmd {
 	return h.syncFocus()
 }
 
+// Resume following output only for the child receiving a key or paste.
+func (h *host) followInput() tea.Cmd {
+	if h.paneFocused() {
+		if err := h.pane.terminal.ScrollTo(&h.pane.frame, 0); err != nil {
+			return h.failPane(err)
+		}
+	} else if err := h.terminal.ScrollTo(&h.frame, 0); err != nil {
+		return h.fail(err)
+	}
+	return nil
+}
+
 func localMouse(message tea.MouseMsg, x, y int) tea.MouseMsg {
 	mouse := message.Mouse()
 	mouse.X, mouse.Y = x, y
@@ -348,6 +363,32 @@ func localMouse(message tea.MouseMsg, x, y int) tea.MouseMsg {
 		return tea.MouseMotionMsg(mouse)
 	}
 	return message
+}
+
+// A tracking child owns its wheel. Otherwise scroll the native viewport,
+// emulating alternate-scroll arrows only on a child's alternate screen.
+func (t *terminal) routeMouse(frame *terminalFrame, message tea.MouseMsg) ([]byte, error) {
+	if frame.MouseMode != 0 {
+		return t.Mouse(message)
+	}
+	wheel, ok := message.(tea.MouseWheelMsg)
+	if !ok {
+		return nil, nil
+	}
+	const lines = 3
+	switch wheel.Button {
+	case tea.MouseWheelUp:
+		if frame.AltScroll {
+			return t.Key(tea.Key{Code: tea.KeyUp})
+		}
+		return nil, t.ScrollTo(frame, frame.RowsBack+lines)
+	case tea.MouseWheelDown:
+		if frame.AltScroll {
+			return t.Key(tea.Key{Code: tea.KeyDown})
+		}
+		return nil, t.ScrollTo(frame, frame.RowsBack-lines)
+	}
+	return nil, nil
 }
 
 func (h *host) mouseInput(message tea.MouseMsg) tea.Cmd {
@@ -367,7 +408,7 @@ func (h *host) mouseInput(message tea.MouseMsg) tea.Cmd {
 				return nil
 			}
 		}
-		return h.forwardPane(h.pane.terminal.Mouse(localMouse(message,
+		return h.forwardPane(h.pane.terminal.routeMouse(&h.pane.frame, localMouse(message,
 			mouse.X-layout.Body.Min.X, mouse.Y-layout.Body.Min.Y)))
 	}
 	if point.In(layout.Shell) {
@@ -382,7 +423,7 @@ func (h *host) mouseInput(message tea.MouseMsg) tea.Cmd {
 		if nativeY >= h.frame.Rows {
 			return nil
 		}
-		return h.forward(h.terminal.Mouse(localMouse(message,
+		return h.forward(h.terminal.routeMouse(&h.frame, localMouse(message,
 			mouse.X-layout.Shell.Min.X, nativeY)))
 	}
 	return nil // footer/outside the workspace

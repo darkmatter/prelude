@@ -116,11 +116,8 @@ func (h *host) close() error {
 	return err
 }
 
-// disableAltScroll turns off the outer terminal's alternate-scroll mode for
-// the whole session. While no child tracks the mouse the host does not
-// capture it either, so without this a wheel tick on the alternate screen
-// would arrive as Up/Down and Bash would read it as history. run restores
-// the mode after Bubble Tea restores the terminal.
+// While there's nothing to scroll we release the mouse. Disable outer
+// alternate-scroll so wheel ticks can't arrive as Bash history keys then.
 const disableAltScroll = "\x1b[?1007l"
 const restoreAltScroll = "\x1b[?1007h"
 
@@ -403,6 +400,9 @@ func (h *host) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return h, h.keyInput(message)
 	case tea.PasteMsg:
 		h.leader, h.quoted, h.notice = false, false, ""
+		if cmd := h.followInput(); cmd != nil {
+			return h, cmd
+		}
 		if h.paneFocused() {
 			if h.protoHoldPanePaste(message.Content) {
 				return h, nil

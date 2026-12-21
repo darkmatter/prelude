@@ -98,6 +98,10 @@ func (h *host) dispatchMenuCommand(command string) {
 		h.notice = "Shell busy; command not run"
 		return
 	}
+	if err := h.terminal.ScrollTo(&h.frame, 0); err != nil {
+		h.notice = "Menu command not run: " + err.Error()
+		return
+	}
 	if err := os.WriteFile(h.child.commandFile, []byte(command), 0o600); err != nil {
 		h.notice = "Menu command not run: " + err.Error()
 		return
