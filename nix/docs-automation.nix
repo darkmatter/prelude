@@ -157,13 +157,22 @@
           text = builtins.readFile config.title.text;
         };
     };
+  # Commands carry package store paths, whose hashes differ per system. Drop
+  # the hashes so every platform computes the manifest that Linux CI records.
+  dropStoreHashes = text:
+    lib.concatMapStrings
+    (part:
+      if builtins.isList part
+      then "/nix/store/"
+      else part)
+    (builtins.split "/nix/store/[0-9a-z]{32}-" text);
   fingerprint = componentInput: tapeText: config:
     builtins.hashString "sha256" (
       builtins.concatStringsSep "\n" [
         sharedInput
         componentInput
         tapeText
-        (builtins.toJSON (fingerprintConfig config))
+        (dropStoreHashes (builtins.toJSON (fingerprintConfig config)))
       ]
     );
 
