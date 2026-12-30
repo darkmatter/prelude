@@ -129,7 +129,7 @@ config: let
     src = import ./go-source.nix {inherit lib;};
     subPackages = ["cmd/menu"];
     doCheck = false;
-    vendorHash = "sha256-BHrU5pKVDuGDq0ZHbHKcUBa5olzHzfgoJXzv2IGXY4U=";
+    vendorHash = "sha256-s5dIwAZhsKRBvsFNPWJZ+WZE0piYlsLM5nkBBzQvyTE=";
     ldflags = [
       "-s"
       "-w"

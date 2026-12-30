@@ -43,7 +43,7 @@
         )
         ../cmd/prelude-workspace;
     };
-    vendorHash = "sha256-dRR8YIxXmK6wT9S1R9uL2aW6Q3yb3t7SMLe/x/LrM/U=";
+    vendorHash = "sha256-AlSKoaaFk751wBUZu3ODQGRZZ0qb1a34YlEcSk89i+I=";
     nativeBuildInputs = [pkgs.pkg-config];
     buildInputs = [pkgs.libghostty-vt];
     env.CGO_ENABLED = "1";

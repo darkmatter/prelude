@@ -25,7 +25,7 @@
     pname = "libprelude";
     version = "0.1.0";
     src = import ../src/prelude/go-source.nix {inherit lib;};
-    vendorHash = "sha256-BHrU5pKVDuGDq0ZHbHKcUBa5olzHzfgoJXzv2IGXY4U=";
+    vendorHash = "sha256-s5dIwAZhsKRBvsFNPWJZ+WZE0piYlsLM5nkBBzQvyTE=";
     # c-shared needs cgo; the CLI binaries are cgo-free and never build this.
     env.CGO_ENABLED = "1";
     doCheck = false;
