@@ -264,7 +264,7 @@ config: let
     subPackages = ["cmd/motd"];
     # Banner layout is still in flux — don't block package builds on render tests.
     doCheck = false;
-    vendorHash = "sha256-BHrU5pKVDuGDq0ZHbHKcUBa5olzHzfgoJXzv2IGXY4U=";
+    vendorHash = "sha256-s5dIwAZhsKRBvsFNPWJZ+WZE0piYlsLM5nkBBzQvyTE=";
     ldflags = [
       "-s"
       "-w"
