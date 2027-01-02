@@ -82,6 +82,13 @@
       commandCatalog = commands;
       commandGroupOrder = sortCfg.groups;
       shortcuts = internalShortcuts;
+      # Only show the cached-devshell notice when interactive `nix develop`
+      # provides a fuller shell than direnv (workspace or prompt enabled).
+      devShellHint =
+        cfg.motd.devShellHint
+        // {
+          enable = cfg.motd.devShellHint.enable && (cfg.workspace.enable || cfg.prompt.enable);
+        };
     };
   motdBin = mkMotd deps motdRenderConfig;
   titlePkg = mkTitle deps;
@@ -173,9 +180,8 @@
     else let
       entry = lib.findFirst (candidate: candidate.name == configured.command) null commandEntries;
     in
-      assert lib.assertMsg (
-        entry != null
-      ) "prelude.prompt.localServer.command must name a prelude.commands command by its words (\"db migrate\")";
+      assert lib.assertMsg (entry != null)
+      "prelude.prompt.localServer.command must name a prelude.commands command by its words (\"db migrate\")";
         configured // {start = entry.xInvocation;};
   commandNames = map (entry: entry.name) commandEntries;
   selectedMotdCommands = plib.selectCommands allCommandNodes;
@@ -326,11 +332,13 @@
     else if typescriptEnabled
     then mkTypescriptMenu cfg.root
     else
-      mkMenu deps (menuRenderConfig
+      mkMenu deps (
+        menuRenderConfig
         // {
           inherit (cfg) root;
           runtimePackages = commandRuntimePackages ++ lib.optional cfg.menu.just.enable pkgs.just;
-        });
+        }
+      );
   publishedMenuPkg =
     if cfg.root == null
     then menuPkg
@@ -341,7 +349,9 @@
         # they stay out. The passthru still describes the catalogue they
         # come from, which the checks read.
         paths =
-          [publishedMenuBin]
+          [
+            publishedMenuBin
+          ]
           ++ commandRuntimePackages
           ++ lib.optional cfg.menu.just.enable pkgs.just;
         passthru =
@@ -375,7 +385,11 @@
   # Keep invalid local-server keys fail-closed even when a custom prompt
   # suppresses Prelude's generated status package.
   promptStatusPkg = assert builtins.deepSeq promptLocalServer true;
-    if cfg.prompt.enable && !cfg.workspace.enable && cfg.prompt.configFile == null && promptLocalServer != null
+    if
+      cfg.prompt.enable
+      && !cfg.workspace.enable
+      && cfg.prompt.configFile == null
+      && promptLocalServer != null
     then
       mkPromptStatus deps (
         shared
@@ -405,11 +419,13 @@
     shortcuts ? internalShortcuts,
     prefix ? "",
   }:
-    mkPrompt deps (promptRenderConfig
+    mkPrompt deps (
+      promptRenderConfig
       // {
         inherit shortcuts;
         keymapPrefix = prefix;
-      });
+      }
+    );
   promptPkg = promptArtifacts.live;
   promptFinalPkg = promptArtifacts.final;
 
@@ -616,7 +632,14 @@
   # Pass evaluated artifacts, never config.packages or prelude-shell: the
   # shell core bundles this launcher, so reading it back would recurse.
   workspaceInputs = {
-    inherit pkgs lib menuPkg docsPkg motdPkg completionInit;
+    inherit
+      pkgs
+      lib
+      menuPkg
+      docsPkg
+      motdPkg
+      completionInit
+      ;
     normalPromptConfig = promptPkg;
     # Prompt presets remain available even when prompt activation is disabled.
     # Starship is the workspace default; automatic entry passes

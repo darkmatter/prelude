@@ -9,7 +9,62 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const devshellHintCopy = "You're using the cached devshell, which fails to reproduce some features. Run nix develop for the full devshell."
+const (
+	devshellHintTitle  = "▲ Cached devshell · some features aren't active yet"
+	devshellHintAction = "Run nix develop for the full devshell."
+)
+
+func TestRenderDevshellHintKeepsHeaderAndShortcutsOnly(t *testing.T) {
+	cfg := opaqueCardConfig()
+	cfg.Project = "demo"
+	cfg.Header.Tagline = "Devshell UI for Nix flakes"
+	cfg.Header.Status = []HeaderStatus{{Label: "flake check", Status: "ok"}}
+	cfg.Shortcuts = []Shortcut{
+		{Alias: "?", Command: "motd"},
+		{Alias: "x", Command: "menu"},
+		{Alias: "d", Command: "docs"},
+	}
+	cfg.Description.Text = "SECRET_DESCRIPTION_BODY"
+	cfg.Commands = []Command{{Command: "x test", Description: "run tests"}}
+	cfg.Env = []EnvItem{{Label: "ENV_TOKEN", Value: "secret-val"}}
+	cfg.Links = []Link{{Label: "Project Docs", URL: "https://example.com"}}
+	cfg.Width = 80
+	cfg.Align = "center"
+
+	plain := ansi.Strip(Render(RenderInput{
+		Config:         cfg,
+		Cache:          Cache{},
+		TerminalWidth:  100,
+		TerminalHeight: 40,
+		DevshellHint:   true,
+	}))
+
+	for _, want := range []string{
+		"demo",
+		"Devshell UI for Nix flakes",
+		"[x] menu",
+		"[d] docs",
+		"▲ Cached devshell",
+		"some features aren't active yet",
+		"Run nix develop for the full devshell.",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("cached-devshell MOTD missing %q:\n%s", want, plain)
+		}
+	}
+
+	for _, forbidden := range []string{
+		"SECRET_DESCRIPTION_BODY",
+		"run tests",
+		"ENV_TOKEN",
+		"flake check",
+		"Project Docs",
+	} {
+		if strings.Contains(plain, forbidden) {
+			t.Fatalf("cached-devshell MOTD should omit %q:\n%s", forbidden, plain)
+		}
+	}
+}
 
 func TestRenderDevshellHintUsesCardGeometry(t *testing.T) {
 	cases := []struct {
@@ -27,6 +82,7 @@ func TestRenderDevshellHintUsesCardGeometry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := opaqueCardConfig()
+			cfg.Project = "demo"
 			cfg.Description.Text = "CARD"
 			cfg.Width = 0
 			cfg.MaxWidth = 64
@@ -39,95 +95,96 @@ func TestRenderDevshellHintUsesCardGeometry(t *testing.T) {
 				t.Fatalf("resolved card geometry = (%d, %d), want (%d, %d)", model.CardWidth, model.HorizontalOffset, tc.wantCard, tc.wantOffset)
 			}
 
-			input := RenderInput{Config: cfg, Cache: Cache{}, TerminalWidth: tc.width, TerminalHeight: 40}
-			cardRows := strings.Split(ansi.Strip(Render(input)), "\n")
-			// Exclude the window's bottom margin and trailing newline, not the
-			// card's own painted blank rows.
-			lastCard := len(cardRows) - max(model.Margin.Bottom, 0) - 2
-			if lastCard < 0 {
-				t.Fatal("baseline card is empty")
-			}
-			if tc.border && !strings.Contains(cardRows[lastCard], "╰") {
-				t.Fatalf("last card row is not the bottom border: %q", cardRows[lastCard])
-			}
-
-			input.DevshellHint = true
-			output := Render(input)
-			rows := strings.Split(ansi.Strip(output), "\n")
-			firstHint, hintRows := renderedDevshellHintRows(t, output)
-			if got := strings.Join(rows[:lastCard+1], "\n"); got != strings.Join(cardRows[:lastCard+1], "\n") {
-				t.Fatalf("notice changed the card or its placement:\n%s", ansi.Strip(output))
-			}
-			if got := firstHint - lastCard - 1; got != 4 {
-				t.Fatalf("blank rows after the last card row = %d, want exactly 4:\n%s", got, ansi.Strip(output))
-			}
-			for row := lastCard + 1; row < firstHint; row++ {
-				if strings.TrimSpace(rows[row]) != "" {
-					t.Fatalf("gap row %d is not blank: %q", row, rows[row])
-				}
+			output := Render(RenderInput{
+				Config:         cfg,
+				Cache:          Cache{},
+				TerminalWidth:  tc.width,
+				TerminalHeight: 40,
+				DevshellHint:   true,
+			})
+			hintRows := renderedDevshellHintBoxRows(t, output)
+			expectedBoxWidth := model.ContentWidth
+			if tc.border {
+				expectedBoxWidth = max(model.ContentWidth-2, 1)
 			}
 
-			var text []string
-			for index, row := range hintRows {
-				line := ansi.Strip(row)
-				content := strings.TrimSpace(line)
-				width := lipgloss.Width(content)
-				leading := lipgloss.Width(line) - lipgloss.Width(strings.TrimLeft(line, " "))
-				left := leading - model.HorizontalOffset
-				right := model.CardWidth - left - width
-				if width > model.ContentWidth || left < cfg.Padding.Left || right < cfg.Padding.Right {
-					t.Fatalf("notice row %d exceeds the card: text width=%d, left=%d, right=%d, card=%d: %q", index, width, left, right, model.CardWidth, line)
-				}
-				if difference := left - right; difference < -1 || difference > 1 {
-					t.Fatalf("notice row %d is not centered within the card: left=%d, right=%d: %q", index, left, right, line)
-				}
+			var innerText []string
+			for i, row := range hintRows {
+				plain := ansi.Strip(row)
 				if lipgloss.Width(row) > tc.width {
-					t.Fatalf("notice row %d exceeds the terminal width: %q", index, line)
+					t.Fatalf("notice row %d exceeds terminal width %d: %q", i, tc.width, plain)
 				}
-				text = append(text, content)
+				segment := extractNoticeBoxSegment(plain, tc.border)
+				if got := lipgloss.Width(segment); got != expectedBoxWidth {
+					t.Fatalf("notice box row %d width = %d, want %d: %q", i, got, expectedBoxWidth, plain)
+				}
+				if i > 0 && i < len(hintRows)-1 {
+					inner := strings.TrimPrefix(segment, "│")
+					inner = strings.TrimSuffix(inner, "│")
+					innerText = append(innerText, strings.TrimSpace(inner))
+				}
 			}
-			if got := strings.Join(strings.Fields(strings.Join(text, " ")), " "); got != devshellHintCopy {
-				t.Fatalf("wrapped notice lost or changed text:\ngot  %q\nwant %q", got, devshellHintCopy)
+
+			got := strings.Join(strings.Fields(strings.Join(innerText, " ")), " ")
+			want := devshellHintTitle + " " + devshellHintAction
+			if got != want {
+				t.Fatalf("wrapped notice lost or changed text:\ngot  %q\nwant %q", got, want)
 			}
 		})
 	}
 }
 
-func TestRenderDevshellHintStylesOnlyTheCommand(t *testing.T) {
-	cfg := opaqueCardConfig()
-	cfg.Description.Text = "CARD"
-	cfg.Width = 160
-	cfg.Border = true
-	cfg.Align = "center"
-	output := Render(RenderInput{Config: cfg, Cache: Cache{}, TerminalWidth: 200, TerminalHeight: 40, DevshellHint: true})
-	_, rows := renderedDevshellHintRows(t, output)
-	if len(rows) != 1 {
-		t.Fatalf("wide notice has %d rows, want one", len(rows))
-	}
-
-	muted := lipgloss.NewStyle().Foreground(lipgloss.Color(cfg.Palette.Muted.String())).Inline(true)
-	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(cfg.Palette.Accent.String())).Inline(true)
-	before, after, found := strings.Cut(devshellHintCopy, "nix develop")
-	if !found {
-		t.Fatal("notice copy does not contain the command")
-	}
-	want := muted.Render(before) + accent.Render("nix develop") + muted.Render(after)
-	if !strings.Contains(rows[0], want) {
-		t.Fatalf("notice is not regular muted prose with only the command accented:\ngot  %q\nwant %q", rows[0], want)
-	}
-	// The fixture's foreground RGB components contain no 1 or 48, so these
-	// checks distinguish bold/background attributes from color components.
-	for _, bold := range []string{"\x1b[1m", "\x1b[1;", ";1m", ";1;"} {
-		if strings.Contains(rows[0], bold) {
-			t.Fatalf("notice contains bold styling: %q", rows[0])
+func TestRenderDevshellHintStyling(t *testing.T) {
+	t.Run("transparent card keeps transparent notice box", func(t *testing.T) {
+		cfg := opaqueCardConfig()
+		cfg.Background = ""
+		cfg.Project = "demo"
+		cfg.Width = 80
+		cfg.Align = "center"
+		output := Render(RenderInput{
+			Config:         cfg,
+			Cache:          Cache{},
+			TerminalWidth:  100,
+			TerminalHeight: 40,
+			DevshellHint:   true,
+		})
+		rows := renderedDevshellHintBoxRows(t, output)
+		if len(rows) != 4 {
+			t.Fatalf("wide notice box has %d rows, want 4:\n%s", len(rows), ansi.Strip(output))
 		}
-	}
-	if !strings.Contains(output, "48;2;17;34;51") {
-		t.Fatal("fixture did not render an opaque card")
-	}
-	if strings.Contains(rows[0], "48;") {
-		t.Fatalf("notice inherited a non-default background: %q", rows[0])
-	}
+		for i, row := range rows {
+			if strings.Contains(row, "48;") {
+				t.Fatalf("transparent notice box row %d painted a background: %q", i, row)
+			}
+		}
+		accentBold := lipgloss.NewStyle().
+			Foreground(lipgloss.Color(cfg.Palette.Accent.String())).
+			Bold(true).
+			Inline(true).
+			Render("nix develop")
+		if !strings.Contains(rows[2], accentBold) {
+			t.Fatalf("command row does not render bold accented `nix develop`:\ngot  %q\nwant substring %q", rows[2], accentBold)
+		}
+	})
+
+	t.Run("opaque card inherits card background without separate fill", func(t *testing.T) {
+		cfg := opaqueCardConfig()
+		cfg.Project = "demo"
+		cfg.Width = 80
+		cfg.Border = true
+		cfg.Align = "center"
+		output := Render(RenderInput{
+			Config:         cfg,
+			Cache:          Cache{},
+			TerminalWidth:  100,
+			TerminalHeight: 40,
+			DevshellHint:   true,
+		})
+		rows := renderedDevshellHintBoxRows(t, output)
+		if !strings.Contains(rows[1], "48;2;17;34;51") {
+			t.Fatalf("opaque card notice did not inherit card background: %q", rows[1])
+		}
+	})
 }
 
 func TestRenderDevshellHintIsOptIn(t *testing.T) {
@@ -139,31 +196,122 @@ func TestRenderDevshellHintIsOptIn(t *testing.T) {
 	if !strings.Contains(plain, "CARD") {
 		t.Fatalf("default Render lost the card: %q", plain)
 	}
-	if strings.Contains(plain, "You're") || strings.Contains(plain, "nix develop") {
+	if strings.Contains(plain, "Cached devshell") || strings.Contains(plain, "nix develop") {
 		t.Fatalf("default Render included a loader notice: %q", plain)
 	}
 
 	input.DevshellHint = true
-	renderedDevshellHintRows(t, Render(input))
+	renderedDevshellHintBoxRows(t, Render(input))
 	input.DevshellHint = false
 	if got := Render(input); got != withoutHint {
 		t.Fatalf("explicitly disabled notice changed the default render:\ngot  %q\nwant %q", got, withoutHint)
 	}
 }
 
-func renderedDevshellHintRows(t *testing.T, output string) (int, []string) {
+func TestRenderDevshellHintAppendStyle(t *testing.T) {
+	cfg := opaqueCardConfig()
+	cfg.Project = "demo"
+	cfg.Header.Status = []HeaderStatus{{Label: "flake check", Status: "ok"}}
+	cfg.Description.Text = "FULL_MOTD_DESCRIPTION"
+	cfg.Commands = []Command{{Command: "x test", Description: "run tests"}}
+	cfg.DevShellHint = DevShellHintConfig{Enable: true, Style: "append"}
+	cfg.Width = 80
+	cfg.Border = true
+	cfg.Align = "center"
+
+	baseline := Render(RenderInput{
+		Config:         cfg,
+		Cache:          Cache{},
+		TerminalWidth:  100,
+		TerminalHeight: 40,
+	})
+	output := Render(RenderInput{
+		Config:         cfg,
+		Cache:          Cache{},
+		TerminalWidth:  100,
+		TerminalHeight: 40,
+		DevshellHint:   true,
+	})
+	plain := ansi.Strip(output)
+
+	for _, want := range []string{
+		"FULL_MOTD_DESCRIPTION",
+		"run tests",
+		"flake check",
+		"▲ Cached devshell",
+		"Run nix develop for the full devshell.",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("append-style cached-devshell MOTD missing %q:\n%s", want, plain)
+		}
+	}
+
+	baseRows := strings.Split(ansi.Strip(baseline), "\n")
+	outRows := strings.Split(plain, "\n")
+	lastCard := len(baseRows) - max(cfg.Margin.Bottom, 0) - 2
+	if got := strings.Join(outRows[:lastCard+1], "\n"); got != strings.Join(baseRows[:lastCard+1], "\n") {
+		t.Fatalf("append-style notice altered the card above it:\n%s", plain)
+	}
+
+	boxRows := renderedDevshellHintBoxRows(t, output)
+	for i, row := range boxRows {
+		if strings.Contains(row, "48;") {
+			t.Fatalf("appended notice box row %d extended the opaque card background: %q", i, row)
+		}
+	}
+}
+
+func TestShouldShowDevshellHint(t *testing.T) {
+	env := func(vals map[string]string) func(string) string {
+		return func(key string) string { return vals[key] }
+	}
+	enabled := Config{DevShellHint: DevShellHintConfig{Enable: true, Style: "replace"}}
+	disabled := Config{DevShellHint: DevShellHintConfig{Enable: false, Style: "replace"}}
+
+	if shouldShowDevshellHint(enabled, env(map[string]string{})) {
+		t.Fatal("expected false without DIRENV_IN_ENVRC")
+	}
+	if !shouldShowDevshellHint(enabled, env(map[string]string{"DIRENV_IN_ENVRC": "1"})) {
+		t.Fatal("expected true with enable=true and DIRENV_IN_ENVRC=1")
+	}
+	if shouldShowDevshellHint(enabled, env(map[string]string{"DIRENV_IN_ENVRC": "1", "PRELUDE_WORKSPACE_ACTIVE": "1"})) {
+		t.Fatal("expected false inside an active workspace")
+	}
+	if shouldShowDevshellHint(disabled, env(map[string]string{"DIRENV_IN_ENVRC": "1"})) {
+		t.Fatal("expected false when devShellHint.enable is false")
+	}
+}
+
+func renderedDevshellHintBoxRows(t *testing.T, output string) []string {
 	t.Helper()
 	rows := strings.Split(output, "\n")
-	for first, row := range rows {
-		if !strings.HasPrefix(strings.TrimSpace(ansi.Strip(row)), "You're") {
+	for i, row := range rows {
+		if !strings.Contains(ansi.Strip(row), "▲") {
 			continue
 		}
-		last := len(rows)
-		for last > first && strings.TrimSpace(ansi.Strip(rows[last-1])) == "" {
-			last--
+		top := i
+		for top > 0 && !strings.Contains(ansi.Strip(rows[top]), "╭") {
+			top--
 		}
-		return first, rows[first:last]
+		bottom := i
+		for bottom < len(rows)-1 && !strings.Contains(ansi.Strip(rows[bottom]), "╰") {
+			bottom++
+		}
+		if !strings.Contains(ansi.Strip(rows[top]), "╭") || !strings.Contains(ansi.Strip(rows[bottom]), "╰") {
+			t.Fatalf("cached-devshell notice is not framed in a rounded box:\n%s", ansi.Strip(output))
+		}
+		return rows[top : bottom+1]
 	}
 	t.Fatalf("render has no cached-devshell notice:\n%s", ansi.Strip(output))
-	return 0, nil
+	return nil
+}
+
+func extractNoticeBoxSegment(plain string, outerBorder bool) string {
+	trimmed := strings.TrimSpace(plain)
+	if outerBorder {
+		trimmed = strings.TrimPrefix(trimmed, "│")
+		trimmed = strings.TrimSuffix(trimmed, "│")
+		trimmed = strings.TrimSpace(trimmed)
+	}
+	return trimmed
 }

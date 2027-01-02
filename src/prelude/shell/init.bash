@@ -25,20 +25,20 @@ _prelude_init_show_motd() {
   # painting it a second time.
   [ -z "${_PRELUDE_MOTD_HANDOFF-}" ] || return 0
 
-  if [ -n "${DIRENV_IN_ENVRC-}" ] && [ -z "${PRELUDE_WORKSPACE_ACTIVE-}" ] &&
-    { [ -n "${_PRELUDE_WORKSPACE-}" ] || [ "${_PRELUDE_PROMPT_ENABLED-0}" = 1 ]; }; then
-    "$_PRELUDE_MOTD" --devshell-hint >&2 || return 0
-  else
-    "$_PRELUDE_MOTD" >&2 || return 0
-  fi
+  "$_PRELUDE_MOTD" >&2 || return 0
 
   # A loader shell (.envrc under direnv) is not the shell the developer
-  # types into, but its render is the one they see. Record it in the
-  # exported environment, keyed by init path, so the interactive
-  # handoff — the `prelude hook` trampoline sourcing this same init at
-  # the first prompt — does not paint the banner again on top of it.
+  # types into, but its render is the one they see. The init path is
+  # exported so the `prelude hook` handoff at the first prompt does not
+  # paint the banner a second time; motd no longer reads it.
   if [ -n "${DIRENV_IN_ENVRC-}" ] && [ -n "${PRELUDE_INIT-}" ]; then
     export PRELUDE_MOTD_SHOWN=$PRELUDE_INIT
+    # direnv omits a key whose value equals the shell's pre-direnv
+    # environment, so an inherited copy would never reach DIRENV_DIFF.
+    # The pid keeps this value distinct on every load, so it always
+    # appears there, where `motd` reads it on a reload; the folder is
+    # where the greeting ran (the parent for source_up).
+    export PRELUDE_MOTD_GREETED="$$:$PWD"
   fi
 }
 

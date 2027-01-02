@@ -57,6 +57,16 @@ Single in-memory input to Render: Config plus Cache (and any test-injected layou
 Cache identity for status/env: kind prefix plus check/probe string (normalized). Not list index.
 _Avoid_: status index keys
 
+### Loader activation
+
+**Entry**:
+direnv loads a project into a shell that does not have it loaded. This includes the first `cd` in, returning after leaving, arriving from another direnv project, and the first successful load after a blocked or failed load. The loader MOTD paints.
+_Avoid_: reentry (means leaving and coming back)
+
+**Reload**:
+direnv re-evaluates the `.envrc` of a project already loaded in the shell after that project's MOTD greeted it. The loader MOTD paints nothing and runs no Preflight.
+_Avoid_: refresh (a Cache term)
+
 ### Cache policy (v1)
 
 **Blocking preflight**:
@@ -95,6 +105,7 @@ Also: `PRELUDE_MOTD_PURE=1`.
 
 ## Relationships
 
+- **Reload → MOTD**: `motd` recognises a Reload from direnv's record of the previous load (`DIRENV_DIFF`): the `PRELUDE_MOTD_GREETED` marker the init exported then, which names the folder where that greeting ran.
 - **Nix → Config**: `motd.nix` / flake module generate JSON that a thin wrapper passes to the Go binary at run time, so Config edits never recompile Go; Go does not re-default policy owned by Nix except live TTLs.
 - **Preflight → Cache → Render**: only direction for live facts; Render never calls Runtime.
 - **Menu / Docs**: own Config JSON; no MOTD Cache (unless a future design unifies).

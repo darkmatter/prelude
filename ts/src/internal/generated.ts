@@ -200,6 +200,10 @@ export const defaults = {
     "description": {
       "text": ""
     },
+    "devShellHint": {
+      "enable": true,
+      "style": "replace"
+    },
     "env": [],
     "gettingStarted": {
       "commandsLabel": "commands",

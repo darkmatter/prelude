@@ -8,18 +8,25 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestRunDirenvClosesCapturePipeBeforeAsyncPreflightCompletes(t *testing.T) {
-	dir := t.TempDir()
-	binary := filepath.Join(dir, "motd")
+func buildMOTD(t *testing.T) string {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "motd")
 	buildCtx, cancelBuild := context.WithTimeout(context.Background(), time.Minute)
 	defer cancelBuild()
 	if output, err := exec.CommandContext(buildCtx, "go", "build", "-o", binary, "../../cmd/motd").CombinedOutput(); err != nil {
 		t.Fatalf("build MOTD CLI: %v\n%s", err, output)
 	}
+	return binary
+}
+
+func TestRunDirenvClosesCapturePipeBeforeAsyncPreflightCompletes(t *testing.T) {
+	dir := t.TempDir()
+	binary := buildMOTD(t)
 
 	started := filepath.Join(dir, "started")
 	release := filepath.Join(dir, "release")
@@ -145,5 +152,62 @@ func TestRunDirenvClosesCapturePipeBeforeAsyncPreflightCompletes(t *testing.T) {
 	}
 	if _, present := store.loadOrEmpty().entry(statusKey(check)); present {
 		t.Fatal("async check completed before capture pipe EOF was observed")
+	}
+}
+
+func TestRunSkipsPaintAndPreflightOnDirenvReload(t *testing.T) {
+	dir := t.TempDir()
+	binary := buildMOTD(t)
+	cfg := Config{Project: "direnv-reload-regression", Header: Header{Status: []HeaderStatus{
+		{Label: "checked", Check: ": > checked", Async: false},
+	}}, Description: StyledText{Text: "direnv entry banner"}}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(configPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	diff := direnvDiff(t, map[string]string{
+		"PRELUDE_MOTD_GREETED": "4242:" + dir,
+	}, false)
+	run := func(diff string, args ...string) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, binary, append([]string{"--config", configPath}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "DIRENV_IN_ENVRC=1", "PRELUDE_MOTD_PURE=0", "DIRENV_DIFF="+diff, "XDG_CACHE_HOME="+filepath.Join(dir, "cache"), "HOME="+dir)
+		output, err := cmd.CombinedOutput()
+		return string(output), err
+	}
+	if output, err := run(diff); err != nil {
+		t.Fatalf("reload MOTD: %v\n%s", err, output)
+	} else if output != "" {
+		t.Fatalf("reload MOTD output = %q, want empty", output)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "checked")); !os.IsNotExist(err) {
+		t.Fatalf("reload ran sync Preflight: %v", err)
+	}
+	output, err := run("")
+	if err != nil {
+		t.Fatalf("entry MOTD: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "direnv entry banner") {
+		t.Fatalf("entry MOTD output = %q, want banner", output)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "checked")); err != nil {
+		t.Fatalf("entry did not run sync Preflight: %v", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "checked")); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := run(diff, "--preflight-only"); err != nil {
+		t.Fatalf("reload preflight MOTD: %v\n%s", err, output)
+	} else if output != "" {
+		t.Fatalf("reload preflight MOTD output = %q, want empty", output)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "checked")); err != nil {
+		t.Fatalf("--preflight-only was gated on reload: %v", err)
 	}
 }

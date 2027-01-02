@@ -55,13 +55,28 @@ Keep `.envrc` as the conventional loader; do not put a workspace launch in it:
 use flake
 ```
 
-`cd` + direnv loads the lightweight environment, prints MOTD, and themes an
-already-initialized Starship prompt. It does not install the full interactive
-footer or catalogue completion. Loader-only MOTD explains that cached entry does
-not run `shellHook` in the interactive shell and points to `nix develop` for the
-full devshell. The notice is centered within the MOTD width, four blank rows below
-the card, with muted prose and only `nix develop` accented. It is hidden in
-workspace or quiet mode.
+If `prelude-workspace` (or bare `prelude`) does run during `.envrc` evaluation,
+it sees `DIRENV_IN_ENVRC`, prints a hint to run `nix develop` instead, and
+exits 0 so the rest of activation still loads.
+
+`cd` + direnv loads the lightweight environment and themes an already-initialized
+Starship prompt. The MOTD prints when the shell enters the project: on the first
+`cd` in, on returning after leaving, or on arriving from another direnv project.
+When direnv reloads the project the shell already has loaded, the MOTD stays
+silent. This includes changes to watched files, `direnv reload`, and nix-direnv
+refreshing its cache because another shell or tool loaded the folder. Run `motd`
+(`?`) to show it again.
+
+This needs the generated init to run the MOTD; a devshell that calls `motd`
+straight from `shellHook` still prints it on every load.
+
+The lightweight environment does not install the full interactive footer or
+catalogue completion. Configured via `prelude.motd.devShellHint`
+(`enable = true`, `style = "replace" | "append"`), loader-only MOTD by default
+(`style = "replace"`) keeps the header and shortcuts and replaces the body and
+footer with a bordered cached-devshell callout pointing to `nix develop` for the
+full devshell (no commands or status lights); `style = "append"` keeps the full
+MOTD and appends the callout beneath it. It is hidden in workspace or quiet mode.
 
 For the full devshell, run interactively:
 

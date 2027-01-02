@@ -282,6 +282,15 @@
       # commandNote = "prefix with `x` if a command is shadowed";
     };
 
+    # Cached-devshell notice shown during direnv (`DIRENV_IN_ENVRC`) renders
+    # when interactive `nix develop` provides a fuller shell (workspace/prompt).
+    # `replace` swaps the body and footer for the bordered callout; `append`
+    # keeps the full MOTD and places the callout beneath it.
+    devShellHint = {
+      enable = true;
+      style = "replace";
+    };
+
     width = "full";
     maxWidth = 80;
   };

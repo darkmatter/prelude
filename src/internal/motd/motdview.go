@@ -16,6 +16,16 @@ type MOTDView struct {
 	DevshellHint bool
 }
 
+func (v MOTDView) devshellHintStyle() string {
+	if !v.DevshellHint {
+		return ""
+	}
+	if v.r.model.Config.DevShellHint.Style == "append" {
+		return "append"
+	}
+	return "replace"
+}
+
 // Render paints the MOTD in its terminal window.
 func (v MOTDView) Render() string {
 	if v.r.cardWidth < minimumCardWidth {
@@ -31,9 +41,9 @@ func (v MOTDView) Render() string {
 	if body == "" {
 		return ""
 	}
-	if v.DevshellHint {
-		// Five newline separators leave four empty rows after the card.
-		body += defaultBackground + strings.Repeat("\n", 5) + (DevshellHintView{r: v.r}).Render()
+	if v.devshellHintStyle() == "append" {
+		// Three newline separators leave two blank rows beneath the card.
+		body += defaultBackground + strings.Repeat("\n", 3) + (DevshellHintView{r: v.r, transparent: true}).Render()
 	}
 
 	output := ui.Window{
@@ -163,15 +173,23 @@ func (v MOTDView) renderHeaderSection() string {
 }
 
 // renderBodySection owns description + env + getting-started with side
-// padding. Returns "" when the middle is empty so Footer can sit directly
-// under Header without a hollow shell.
+// padding, or the cached-devshell callout when DevshellHint replaces the body.
+// Returns "" when the middle is empty so Footer can sit directly under Header
+// without a hollow shell.
 func (v MOTDView) renderBodySection() string {
+	if v.devshellHintStyle() == "replace" {
+		return (DevshellHintView{r: v.r}).Render()
+	}
 	return v.renderMiddle()
 }
 
-// renderFooterSection owns status badges and terminal links. Returns "" when
-// FooterView has nothing to paint.
+// renderFooterSection owns status badges and terminal links. Omitted when
+// DevshellHint replaces the body so loader entry stays focused on `nix develop`.
+// Returns "" when FooterView has nothing to paint.
 func (v MOTDView) renderFooterSection() string {
+	if v.devshellHintStyle() == "replace" {
+		return ""
+	}
 	return (FooterView{r: v.r}).Render()
 }
 

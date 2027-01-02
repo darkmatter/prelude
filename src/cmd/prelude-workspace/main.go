@@ -48,6 +48,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "prelude-workspace: no positional arguments supported")
 		os.Exit(1)
 	}
+	// direnv evaluates .envrc with the terminal still attached, so the TTY
+	// check in run would pass and the workspace would block activation. Exit
+	// cleanly so the rest of .envrc (use flake) still loads.
+	if os.Getenv("DIRENV_IN_ENVRC") != "" {
+		fmt.Fprint(os.Stderr, envrcNotice)
+		os.Exit(0)
+	}
 	code, err := run(*starship)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "prelude-workspace:", err)
@@ -55,6 +62,9 @@ func main() {
 	}
 	os.Exit(code)
 }
+
+const envrcNotice = "prelude-workspace: not started from .envrc; direnv cannot host an interactive workspace.\n" +
+	"Run nix develop for the full devshell, or run prelude once direnv has loaded. Keep .envrc as `use flake`.\n"
 
 // run owns both lifecycles: Bubble Tea restores the outer terminal, then the
 // deferred host cleanup closes all child PTYs and frees their native engines.

@@ -14,9 +14,10 @@ Prelude supplies these whenever the components are enabled:
 - **`docs`** (`d`) — this viewer (`x docs`).
 - **`portal`** (`p`) — app launcher with live health lights.
 
-With `.envrc` set to `use flake`, `cd` + direnv loads the lightweight environment,
-prints MOTD, and themes an already-initialized Starship prompt. Run interactive
-`nix develop` for the full footer and catalogue completion; no extra Prelude
+With `.envrc` set to `use flake`, `cd` + direnv loads the lightweight environment
+and themes an already-initialized Starship prompt. The MOTD prints on entry,
+not when direnv reloads the current project. Run `motd` to show it again.
+Run interactive `nix develop` for the full footer and catalogue completion; no extra Prelude
 Bash rc hook is required. Loader-only MOTD includes “Run nix develop for the full
 devshell”, hidden in workspace or quiet mode.
 
